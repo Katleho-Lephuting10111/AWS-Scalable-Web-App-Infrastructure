@@ -1,7 +1,7 @@
-const express = require('express');
-const cors = require('cors');
-const { v4: uuidv4 } = require('uuid');
-const {
+import express from 'express';
+import cors from 'cors';
+import { v4 as uuidv4 } from 'uuid';
+import {
   createUser,
   getUser,
   getAllUsers,
@@ -10,7 +10,7 @@ const {
   getSwipe,
   createMatch,
   getMatchesForUser
-} = require('./db');
+} from './db.js';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -18,11 +18,9 @@ const PORT = process.env.PORT || 3000;
 // Middleware
 app.use(cors());
 app.use(express.json());
-app.use(express.static('public'));
+app.use(express.static('public')); // serves index.html, style.css, script.js, and images
 
 // Routes
-
-// Get all users
 app.get('/api/users', async (req, res) => {
   try {
     const users = await getAllUsers();
@@ -33,13 +31,10 @@ app.get('/api/users', async (req, res) => {
   }
 });
 
-// Get user by ID
 app.get('/api/users/:id', async (req, res) => {
   try {
     const user = await getUser(req.params.id);
-    if (!user) {
-      return res.status(404).json({ error: 'User not found' });
-    }
+    if (!user) return res.status(404).json({ error: 'User not found' });
     res.json(user);
   } catch (error) {
     console.error('Error fetching user:', error);
@@ -47,7 +42,6 @@ app.get('/api/users/:id', async (req, res) => {
   }
 });
 
-// Create user
 app.post('/api/users', async (req, res) => {
   try {
     const { name, type, location, experience, pitch, img } = req.body;
@@ -55,7 +49,6 @@ app.post('/api/users', async (req, res) => {
     if (!name || !type || !location || !experience || !pitch) {
       return res.status(400).json({ error: 'Missing required fields' });
     }
-
     if (!['farmer', 'investor'].includes(type)) {
       return res.status(400).json({ error: 'Invalid user type' });
     }
@@ -77,26 +70,19 @@ app.post('/api/users', async (req, res) => {
   }
 });
 
-// Get potential matches for a user (opposite type, not swiped yet)
 app.get('/api/users/:id/potential-matches', async (req, res) => {
   try {
     const user = await getUser(req.params.id);
-    if (!user) {
-      return res.status(404).json({ error: 'User not found' });
-    }
+    if (!user) return res.status(404).json({ error: 'User not found' });
 
     const oppositeType = user.type === 'farmer' ? 'investor' : 'farmer';
     const potentialUsers = await getUsersByType(oppositeType);
 
-    // Filter out users already swiped on
-    // For simplicity, assume we check swipes, but in production, optimize this
     const filteredUsers = [];
     for (const potentialUser of potentialUsers) {
       if (potentialUser.id !== user.id) {
         const existingSwipe = await getSwipe(user.id, potentialUser.id);
-        if (!existingSwipe) {
-          filteredUsers.push(potentialUser);
-        }
+        if (!existingSwipe) filteredUsers.push(potentialUser);
       }
     }
 
@@ -107,7 +93,6 @@ app.get('/api/users/:id/potential-matches', async (req, res) => {
   }
 });
 
-// Swipe on a user
 app.post('/api/swipe', async (req, res) => {
   try {
     const { userId, targetUserId, action } = req.body;
@@ -115,36 +100,25 @@ app.post('/api/swipe', async (req, res) => {
     if (!userId || !targetUserId || !action) {
       return res.status(400).json({ error: 'Missing required fields' });
     }
-
     if (!['like', 'dislike'].includes(action)) {
       return res.status(400).json({ error: 'Invalid action' });
     }
-
     if (userId === targetUserId) {
       return res.status(400).json({ error: 'Cannot swipe on yourself' });
     }
 
-    // Check if users exist
     const user = await getUser(userId);
     const targetUser = await getUser(targetUserId);
-    if (!user || !targetUser) {
-      return res.status(404).json({ error: 'User not found' });
-    }
+    if (!user || !targetUser) return res.status(404).json({ error: 'User not found' });
 
-    // Check if already swiped
     const existingSwipe = await getSwipe(userId, targetUserId);
-    if (existingSwipe) {
-      return res.status(400).json({ error: 'Already swiped on this user' });
-    }
+    if (existingSwipe) return res.status(400).json({ error: 'Already swiped on this user' });
 
-    // Create swipe
     await createSwipe({ userId, targetUserId, action });
 
-    // Check for match if liked
     if (action === 'like') {
       const reciprocalSwipe = await getSwipe(targetUserId, userId);
       if (reciprocalSwipe && reciprocalSwipe.action === 'like') {
-        // Create match
         await createMatch({
           user1Id: userId < targetUserId ? userId : targetUserId,
           user2Id: userId < targetUserId ? targetUserId : userId
@@ -160,7 +134,6 @@ app.post('/api/swipe', async (req, res) => {
   }
 });
 
-// Get matches for a user
 app.get('/api/users/:id/matches', async (req, res) => {
   try {
     const matches = await getMatchesForUser(req.params.id);
@@ -171,7 +144,6 @@ app.get('/api/users/:id/matches', async (req, res) => {
   }
 });
 
-// Health check
 app.get('/api/health', (req, res) => {
   res.json({ status: 'OK' });
 });
