@@ -9,6 +9,8 @@
     "seed": "node seed.js"
   },
   "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.972.0",
+    "@aws-sdk/lib-dynamodb": "^3.972.0",
     "aws-sdk": "^2.1693.0",
     "cors": "^2.8.5",
     "dotenv": "^16.3.1",

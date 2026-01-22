@@ -1,18 +1,22 @@
-const AWS = require('aws-sdk');
-require('dotenv').config();
+import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
+import { DynamoDBDocumentClient, PutCommand, GetCommand, ScanCommand } from "@aws-sdk/lib-dynamodb";
+import dotenv from "dotenv";
+dotenv.config();
 
-AWS.config.update({
-  region: process.env.AWS_REGION || 'us-east-1',
-  accessKeyId: process.env.AWS_ACCESS_KEY_ID,
-  secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY
+const client = new DynamoDBClient({
+  region: process.env.AWS_REGION || "us-east-1",
+  credentials: {
+    accessKeyId: process.env.AWS_ACCESS_KEY_ID,
+    secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
+  },
 });
 
-const dynamoDB = new AWS.DynamoDB.DocumentClient();
+const dynamoDB = DynamoDBDocumentClient.from(client);
 
 const TABLES = {
-  USERS: 'MasakhaneUsers',
-  SWIPES: 'MasakhaneSwipes',
-  MATCHES: 'MasakhaneMatches'
+  USERS: "MasakhaneUsers",
+  SWIPES: "MasakhaneSwipes",
+  MATCHES: "MasakhaneMatches",
 };
 
 // User operations
@@ -22,43 +26,43 @@ async function createUser(user) {
     Item: {
       id: user.id,
       name: user.name,
-      type: user.type, // 'farmer' or 'investor'
+      type: user.type,
       location: user.location,
       experience: user.experience,
       pitch: user.pitch,
       img: user.img,
-      createdAt: new Date().toISOString()
-    }
+      createdAt: new Date().toISOString(),
+    },
   };
-  await dynamoDB.put(params).promise();
+  await dynamoDB.send(new PutCommand(params));
   return user;
 }
 
 async function getUser(userId) {
   const params = {
     TableName: TABLES.USERS,
-    Key: { id: userId }
+    Key: { id: userId },
   };
-  const result = await dynamoDB.get(params).promise();
+  const result = await dynamoDB.send(new GetCommand(params));
   return result.Item;
 }
 
 async function getAllUsers() {
   const params = {
-    TableName: TABLES.USERS
+    TableName: TABLES.USERS,
   };
-  const result = await dynamoDB.scan(params).promise();
+  const result = await dynamoDB.send(new ScanCommand(params));
   return result.Items;
 }
 
 async function getUsersByType(type) {
   const params = {
     TableName: TABLES.USERS,
-    FilterExpression: '#type = :type',
-    ExpressionAttributeNames: { '#type': 'type' },
-    ExpressionAttributeValues: { ':type': type }
+    FilterExpression: "#type = :type",
+    ExpressionAttributeNames: { "#type": "type" },
+    ExpressionAttributeValues: { ":type": type },
   };
-  const result = await dynamoDB.scan(params).promise();
+  const result = await dynamoDB.send(new ScanCommand(params));
   return result.Items;
 }
 
@@ -70,20 +74,20 @@ async function createSwipe(swipe) {
       id: `${swipe.userId}_${swipe.targetUserId}`,
       userId: swipe.userId,
       targetUserId: swipe.targetUserId,
-      action: swipe.action, // 'like' or 'dislike'
-      timestamp: new Date().toISOString()
-    }
+      action: swipe.action,
+      timestamp: new Date().toISOString(),
+    },
   };
-  await dynamoDB.put(params).promise();
+  await dynamoDB.send(new PutCommand(params));
   return swipe;
 }
 
 async function getSwipe(userId, targetUserId) {
   const params = {
     TableName: TABLES.SWIPES,
-    Key: { id: `${userId}_${targetUserId}` }
+    Key: { id: `${userId}_${targetUserId}` },
   };
-  const result = await dynamoDB.get(params).promise();
+  const result = await dynamoDB.send(new GetCommand(params));
   return result.Item;
 }
 
@@ -95,24 +99,24 @@ async function createMatch(match) {
       id: `${match.user1Id}_${match.user2Id}`,
       user1Id: match.user1Id,
       user2Id: match.user2Id,
-      timestamp: new Date().toISOString()
-    }
+      timestamp: new Date().toISOString(),
+    },
   };
-  await dynamoDB.put(params).promise();
+  await dynamoDB.send(new PutCommand(params));
   return match;
 }
 
 async function getMatchesForUser(userId) {
   const params = {
     TableName: TABLES.MATCHES,
-    FilterExpression: 'user1Id = :userId OR user2Id = :userId',
-    ExpressionAttributeValues: { ':userId': userId }
+    FilterExpression: "user1Id = :userId OR user2Id = :userId",
+    ExpressionAttributeValues: { ":userId": userId },
   };
-  const result = await dynamoDB.scan(params).promise();
+  const result = await dynamoDB.send(new ScanCommand(params));
   return result.Items;
 }
 
-module.exports = {
+export {
   createUser,
   getUser,
   getAllUsers,
@@ -121,5 +125,5 @@ module.exports = {
   getSwipe,
   createMatch,
   getMatchesForUser,
-  TABLES
+  TABLES,
 };
