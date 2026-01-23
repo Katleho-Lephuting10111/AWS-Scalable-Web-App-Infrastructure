@@ -2,10 +2,124 @@
 let profiles = [];
 let currentIndex = 0;
 let currentUserId = null; // Will be set dynamically based on login
+let currentUser = null;
 
-// Farmer profiles
-const farmerProfiles = [
+// API Base URL - Replace with your API Gateway URL after deployment
+// Default uses local development server, or fallback to Terraform output
+const API_BASE_URL = (
+  window.API_BASE_URL ||
+  "https://localhost:3000" ||
+  "https://your-api-id.execute-api.region.amazonaws.com/production"
+);
+
+// Show loading state
+function showLoading(elementId) {
+  const element = document.getElementById(elementId);
+  if (element) {
+    element.innerHTML = '<div class="loading">Loading...</div>';
+  }
+}
+
+// Show error state
+function showError(elementId, message) {
+  const element = document.getElementById(elementId);
+  if (element) {
+    element.innerHTML = `<div class="error">${message}</div>`;
+  }
+}
+
+// Fetch all users from API
+async function fetchUsers() {
+  try {
+    showLoading("profile-card");
+    const response = await fetch(`${API_BASE_URL}/api/users`);
+    
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+    
+    const data = await response.json();
+    return data;
+  } catch (error) {
+    console.error("Error fetching users:", error);
+    // Fallback to mock data if API is unavailable
+    return fetchMockUsers();
+  }
+}
+
+// Fetch potential matches for a user
+async function fetchPotentialMatches(userId) {
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/users/${userId}/potential-matches`);
+    
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+    
+    const data = await response.json();
+    return data;
+  } catch (error) {
+    console.error("Error fetching matches:", error);
+    return [];
+  }
+}
+
+// Fetch user's matches
+async function fetchUserMatches(userId) {
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/users/${userId}/matches`);
+    
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+    
+    const data = await response.json();
+    return data;
+  } catch (error) {
+    console.error("Error fetching user matches:", error);
+    return [];
+  }
+}
+
+// Record a swipe action
+async function recordSwipe(swiperId, swipedId, direction) {
+  try {
+    // Convert direction to backend action format ('like' or 'dislike')
+    const action = direction === "right" ? "like" : "dislike";
+    
+    const response = await fetch(`${API_BASE_URL}/api/swipe`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        userId: swiperId,
+        targetUserId: swipedId,
+        action: action,
+        timestamp: new Date().toISOString()
+      })
+    });
+    
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+    
+    const data = await response.json();
+    // Convert backend response to match frontend expectation
+    return { 
+      isMatch: data.matched || false,
+      matched: data.matched || false 
+    };
+  } catch (error) {
+    console.error("Error recording swipe:", error);
+    return null;
+  }
+}
+
+// Mock data fallback when API is unavailable
+const mockFarmerProfiles = [
   {
+    id: "farmer-1",
     name: "Lerato Ramaphosa, 32",
     location: "South Africa, Limpopo",
     experience: "18 years in maize, pepper, and red bean farming",
@@ -14,6 +128,7 @@ const farmerProfiles = [
     type: "farmer"
   },
   {
+    id: "farmer-2",
     name: "Muziwakhe Matlala, 37",
     location: "Zambia, Lusaka",
     experience: "20 years in poultry production",
@@ -22,6 +137,7 @@ const farmerProfiles = [
     type: "farmer"
   },
   {
+    id: "farmer-3",
     name: "Puleng Manaka, 24",
     location: "Lesotho, Maseru",
     experience: "6 years in cabbage, carrot, and onion farming",
@@ -31,9 +147,9 @@ const farmerProfiles = [
   }
 ];
 
-// Investor profiles (shown to farmers)
-const investorProfiles = [
+const mockInvestorProfiles = [
   {
+    id: "investor-1",
     name: "Katleho Lephuting, 27",
     location: "South Africa, Gauteng",
     experience: "9 years in investment banking",
@@ -42,6 +158,7 @@ const investorProfiles = [
     type: "investor"
   },
   {
+    id: "investor-2",
     name: "Iman Oguwe, 29",
     location: "Namibia, Windhoek",
     experience: "7 years in accounting information systems",
@@ -50,6 +167,7 @@ const investorProfiles = [
     type: "investor"
   },
   {
+    id: "investor-3",
     name: "Tony Steenkamp, 51",
     location: "South Africa, Western Cape",
     experience: "24 years in private equity and real estate",
@@ -58,6 +176,15 @@ const investorProfiles = [
     type: "investor"
   }
 ];
+
+// Fallback function when API is unavailable
+function fetchMockUsers() {
+  console.log("Using mock data (API unavailable)");
+  return {
+    farmers: mockFarmerProfiles,
+    investors: mockInvestorProfiles
+  };
+}
 
 // Home button functionality - navigate to login page
 document.querySelector('nav a[href="#home"]').addEventListener("click", (e) => {
@@ -73,27 +200,51 @@ document.querySelector('nav a[href="#home"]').addEventListener("click", (e) => {
 });
 
 // Role selection
-document.getElementById("login-farmer").addEventListener("click", () => {
+document.getElementById("login-farmer").addEventListener("click", async () => {
   currentUserId = "farmer-1"; // Replace with actual auth
-  // Farmers should see investor cards
-  profiles = investorProfiles;
-  currentIndex = 0;
-  showProfile(currentIndex);
-
   document.getElementById("login").classList.add("hidden");
   document.getElementById("home").classList.remove("hidden");
+  
+  // Fetch profiles from API (investors for farmers)
+  await loadProfiles("investor");
 });
 
-document.getElementById("login-investor").addEventListener("click", () => {
+document.getElementById("login-investor").addEventListener("click", async () => {
   currentUserId = "investor-1"; // Replace with actual auth
-  // Investors should see farmer cards
-  profiles = farmerProfiles;
-  currentIndex = 0;
-  showProfile(currentIndex);
-
   document.getElementById("login").classList.add("hidden");
   document.getElementById("home").classList.remove("hidden");
+  
+  // Fetch profiles from API (farmers for investors)
+  await loadProfiles("farmer");
 });
+
+// Load profiles from API based on user type
+async function loadProfiles(targetType) {
+  try {
+    showLoading("profile-card");
+    
+    // Fetch users from API
+    const data = await fetchUsers();
+    
+    // Filter profiles based on target type
+    if (targetType === "farmer") {
+      // Farmers see investors
+      profiles = data.investors || mockInvestorProfiles;
+    } else {
+      // Investors see farmers
+      profiles = data.farmers || mockFarmerProfiles;
+    }
+    
+    currentIndex = 0;
+    showProfile(currentIndex);
+  } catch (error) {
+    console.error("Error loading profiles:", error);
+    // Fallback to mock data
+    profiles = targetType === "farmer" ? mockInvestorProfiles : mockFarmerProfiles;
+    currentIndex = 0;
+    showProfile(currentIndex);
+  }
+}
 
 // Render a card
 function showProfile(index) {
@@ -139,16 +290,28 @@ function showProfile(index) {
 }
 
 // Swipe buttons
-document.getElementById("swipe-left").addEventListener("click", () => {
+document.getElementById("swipe-left").addEventListener("click", async () => {
+  // Record left swipe (not interested)
+  const profile = profiles[currentIndex];
+  if (profile && currentUserId) {
+    await recordSwipe(currentUserId, profile.id, "left");
+  }
   currentIndex++;
   showProfile(currentIndex);
 });
 
-document.getElementById("swipe-right").addEventListener("click", () => {
-  // Optional: add to matches list on right swipe
+document.getElementById("swipe-right").addEventListener("click", async () => {
+  // Record right swipe (interested)
   const profile = profiles[currentIndex];
-  if (profile) addMatch(profile);
-
+  if (profile && currentUserId) {
+    const result = await recordSwipe(currentUserId, profile.id, "right");
+    
+    // If it's a match, add to matches list
+    if (result && result.isMatch) {
+      addMatch(profile);
+    }
+  }
+  
   currentIndex++;
   showProfile(currentIndex);
 });
